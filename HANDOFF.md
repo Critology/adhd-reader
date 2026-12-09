@@ -26,6 +26,8 @@
 - `CONCEPT.md` — концепт (§8 — открытые вопросы).
 - `extract_pages.py`, `inject_lines.py`, `.pylibs` (pypdf, pillow), `raw_debug.txt` — утилиты/отладка.
 - PDF-источник: «NamDU-ARM-6157-реступление_и_наказание.pdf» (326 стр.).
+- Репозиторий: `https://github.com/Critology/adhd-reader` (ветка `main`);
+  Pages: `https://critology.github.io/adhd-reader/` (статика из корня main).
 
 ## 3. Архитектура демо (demo-concepts.html)
 - Данные: `PAGES=[{p:115,from:0,to:56},{p:116,from:56,to:72}]`; `LINES` инлайн (72 шт.).
