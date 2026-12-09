@@ -34,7 +34,7 @@
   .notch::after{content:"";position:absolute;left:50%;top:11px;transform:translateX(-50%);width:42px;height:5px;border-radius:3px;background:#2b2b36}
   .homebar{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:rgba(70,64,90,.35);z-index:60;pointer-events:none}
   /* ——— книга во весь экран ——— */
-  #book{position:relative;flex:1;min-height:0;overflow-y:auto;padding:calc(40px + env(safe-area-inset-top)) 14px calc(66px + env(safe-area-inset-bottom));touch-action:pan-y}
+  #book{position:relative;flex:1;min-height:0;overflow-y:auto;padding:calc(40px + env(safe-area-inset-top)) 14px calc(66px + env(safe-area-inset-bottom));touch-action:manipulation}
   #book.pencil{user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
   #pad{position:absolute;top:0;left:0;pointer-events:none;touch-action:none;cursor:crosshair;z-index:1;
     -webkit-touch-callout:none;-webkit-user-select:none}
@@ -387,7 +387,8 @@ function renderLines(){
 }
 
 // ---- маскировка / окно строк / строки вверх-вниз ----
-function setActive(i,scroll){
+// center=true — центрировать окно (автопрокрутка); иначе — только если окно ушло с экрана
+function setActive(i,scroll,center){
   const pg=PAGES[curPage];
   if(i<pg.from) i=pg.from;
   if(i+winLines>pg.to) i=Math.max(pg.from,pg.to-winLines);
@@ -401,7 +402,7 @@ function setActive(i,scroll){
   document.getElementById('lineBadge').textContent='строка '+(activeLine-pg.from+1)+'/'+(pg.to-pg.from);
   if(scroll){
     const el=book.querySelector('.line[data-i="'+activeLine+'"]');
-    if(el) el.scrollIntoView({behavior:'smooth',block:'center'});
+    if(el) el.scrollIntoView({behavior:'smooth',block:center?'center':'nearest'});
   }
   saveStore();
 }
@@ -416,7 +417,7 @@ document.getElementById('btnLineDown').onclick=()=>{
 const autoToggle=document.getElementById('autoToggle');
 function autoTick(){
   if(activeLine+winLines>=PAGES[curPage].to){ stopAuto(); return; } // окно дошло до конца страницы — стоп
-  setActive(activeLine+winLines,true);
+  setActive(activeLine+winLines,true,true); // автопрокрутка держит окно в центре экрана
 }
 function startAuto(){
   if(activeLine+winLines>=PAGES[curPage].to){ toast('Это конец страницы — автопрокрутка не пошла.'); return; }
@@ -475,10 +476,24 @@ function setTool(t){
   toolbtn.classList.toggle('show',active);
   toolbtn.classList.toggle('eraserActive',t==='eraser');
 }
-// двойное нажатие — карандаш вкл/выкл (ластик так же гаснет)
-book.addEventListener('dblclick',e=>{
-  if(sheet.classList.contains('open')) return;
-  if(e.target.closest('button,textarea,input,.notept,.ctlbar,.notecard')) return;
+// двойное нажатие — карандаш вкл/выкл (ластик так же гаснет).
+// На тач-устройствах dblclick не приходит (мобильный Safari его не шлёт),
+// поэтому двойное нажатие определяем самим: два коротких тапа в одной точке.
+let tapDown=null, tapPrev={t:0,x:0,y:0};
+function tapZoneOK(t){ return !(t.closest && t.closest('button,textarea,input,.notept,.ctlbar,.notecard,.holdring')); }
+book.addEventListener('pointerdown',e=>{
+  if(sheet.classList.contains('open')||!tapZoneOK(e.target)){ tapDown=null; return; }
+  tapDown={t:Date.now(),x:e.clientX,y:e.clientY};
+});
+book.addEventListener('pointerup',e=>{
+  if(sheet.classList.contains('open')||!tapZoneOK(e.target)) return;
+  const d=tapDown; tapDown=null;
+  // тапом считаем только короткий нажим без смещения (скролл и штрих — не тап)
+  if(!d||Date.now()-d.t>400||Math.hypot(e.clientX-d.x,e.clientY-d.y)>10){ tapPrev={t:0,x:0,y:0}; return; }
+  const now=Date.now();
+  const dbl=now-tapPrev.t<400&&Math.hypot(e.clientX-tapPrev.x,e.clientY-tapPrev.y)<30;
+  tapPrev=dbl?{t:0,x:0,y:0}:{t:now,x:e.clientX,y:e.clientY};
+  if(!dbl) return;
   e.preventDefault();
   setTool(tool==='none'?'pencil':'none');
   toast(tool==='none'?'Карандаш выключен.':'Карандаш: рисуй по тексту. Ластик — кнопка рядом с шестерёнкой. Двойное нажатие — выключить.');

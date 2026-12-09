@@ -91,6 +91,37 @@
       let pass=0; const fails=[]; checks.forEach((c,i)=>{ if(c) pass++; else fails.push(i); });
       T.push('M'+pass+'/'+checks.length+(fails.length?' F'+fails.join(','):''));
       T.push('t1 f'+t1.f+'k'+t1.k+'n'+t1.n+'w'+t1.w+'rc'+t1.rc+'as'+t1.as+'b'+t1.b+'m'+t1.m+'pg'+t1.pg+'al'+t1.al+'u'+t1.u); mark();
+      // double-tap via synthetic taps: double -> pencil, double -> none, single -> no change
+      const lt=book.querySelector('.line[data-i="'+activeLine+'"]')||book.querySelector('.line');
+      const rt=lt.getBoundingClientRect(); const tx=rt.left+20, ty=rt.top+rt.height/2;
+      setTool('none');
+      const tap=()=>{ lt.dispatchEvent(pe('pointerdown',tx,ty)); lt.dispatchEvent(pe('pointerup',tx,ty)); };
+      tap(); tap();
+      T.push('D1'+(tool==='pencil'?1:0));
+      tap(); tap();
+      T.push('D2'+(tool==='none'?1:0));
+      tap();
+      T.push('D3'+(tool==='none'?1:0));
+      mark();
+      // scroll behavior: manual line step must NOT center the window (iPhone complaint)
+      const lwin=book.querySelector('.line[data-i="'+(activeLine+winLines-1)+'"]');
+      const bRect=book.getBoundingClientRect(), lRect=lwin.getBoundingClientRect();
+      const winBottom=(lRect.bottom-bRect.top)+book.scrollTop;
+      book.scrollTop=Math.max(0,winBottom-book.clientHeight+40); // window bottom near viewport bottom
+      setActive(activeLine,false);
+      const before=book.scrollTop;
+      const al0=activeLine;
+      document.getElementById('btnLineDown').click();
+      const clicked=activeLine===al0+winLines;
+      await sleep(1200); // wait for smooth scroll to settle
+      const jump=Math.abs(book.scrollTop-before);
+      // distance between window center and viewport center (0 = centered, bad; large = near edge, good)
+      const n1=book.querySelector('.line[data-i="'+activeLine+'"]');
+      const n2=book.querySelector('.line[data-i="'+(activeLine+winLines-1)+'"]');
+      const r1=n1.getBoundingClientRect(), r2=n2.getBoundingClientRect(), br=book.getBoundingClientRect();
+      const offCenter=Math.abs((r1.top+r2.bottom)/2-br.top-br.height/2);
+      T.push('S'+(clicked&&offCenter>br.height*0.12?1:0)+'c'+(clicked?1:0)+'j'+Math.round(jump)+'o'+Math.round(offCenter)+'h'+Math.round(br.height));
+      mark();
       // reset test
       window.confirm=()=>true;
       document.getElementById('btnGear').click();
