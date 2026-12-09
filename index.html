@@ -1,0 +1,774 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#fdf9f4">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Чтец СДВГ">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="manifest" href="manifest.webmanifest">
+<title>adhd-reader — демо iPhone 13</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Lora:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#fdf9f4; --ink:#46405a; --muted:#6f6a86;
+    --accent:#a78bfa; --line:#e8e2f4; --radius:16px;
+    --ui:"Manrope",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    --bookf:"Lora",Georgia,"Times New Roman",serif;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:var(--ui);color:var(--ink);line-height:1.55;
+    background:linear-gradient(160deg,#fff5f7 0%,#f5f2ff 45%,#effaf4 100%) fixed;
+    min-height:100vh;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px 12px}
+  /* ——— рамка iPhone 13 ——— */
+  .phone{position:relative;width:390px;height:844px;background:#15151c;border-radius:56px;padding:12px;
+    box-shadow:0 30px 80px rgba(60,40,120,.35)}
+  .phone::before{content:"";position:absolute;left:-3px;top:186px;width:3px;height:60px;border-radius:2px;background:#2b2b36;box-shadow:0 78px 0 #2b2b36}
+  .phone::after{content:"";position:absolute;right:-3px;top:206px;width:3px;height:82px;border-radius:2px;background:#2b2b36}
+  .screen{position:relative;width:100%;height:100%;background:var(--bg);border-radius:44px;overflow:hidden;display:flex;flex-direction:column}
+  .notch{position:absolute;top:0;left:50%;transform:translateX(-50%);width:132px;height:27px;background:#15151c;border-radius:0 0 16px 16px;z-index:60}
+  .notch::after{content:"";position:absolute;left:50%;top:11px;transform:translateX(-50%);width:42px;height:5px;border-radius:3px;background:#2b2b36}
+  .homebar{position:absolute;bottom:7px;left:50%;transform:translateX(-50%);width:134px;height:5px;border-radius:3px;background:rgba(70,64,90,.35);z-index:60;pointer-events:none}
+  /* ——— книга во весь экран ——— */
+  #book{position:relative;flex:1;min-height:0;overflow-y:auto;padding:calc(40px + env(safe-area-inset-top)) 14px calc(66px + env(safe-area-inset-bottom));touch-action:pan-y}
+  #book.pencil{user-select:none;-webkit-user-select:none;touch-action:none;-webkit-touch-callout:none}
+  #pad{position:absolute;top:0;left:0;pointer-events:none;touch-action:none;cursor:crosshair;z-index:1;
+    -webkit-touch-callout:none;-webkit-user-select:none}
+  .line{padding:8px 10px;border-radius:10px;border:1px solid transparent;transition:.2s;
+    font-family:var(--bookf);font-size:16.5px;line-height:1.62;color:var(--ink);
+    -webkit-touch-callout:none;-webkit-user-select:none}
+  #book.mask .line{color:var(--muted)}
+  #book.mask .line.active{color:var(--ink)}
+  .line.active{background:#d6e9ff;border-color:#a9d4ff}
+  .line.flash{background:#fff0b3;border-color:#ffd98a}
+  .line b{font-weight:700;color:inherit}
+  /* ——— нижняя плашка управления ——— */
+  .ctlbar{position:sticky;bottom:0;z-index:5;display:flex;align-items:center;gap:6px;padding:8px 0 calc(2px + env(safe-area-inset-bottom));pointer-events:none}
+  .ctlbar .grp{display:flex;gap:5px;pointer-events:auto;background:rgba(255,255,255,.88);border:1px solid var(--line);border-radius:999px;padding:4px;box-shadow:0 6px 18px rgba(150,130,220,.18)}
+  .ctlbar button{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;background:#fff;border:1px solid var(--line);
+    color:var(--ink);font-size:17px;font-weight:700;display:flex;align-items:center;justify-content:center;cursor:pointer;line-height:1}
+  .ctlbar button:hover{border-color:var(--accent)}
+  .ctlbar button:disabled{opacity:.35;cursor:default}
+  .badge{display:inline-block;background:rgba(255,255,255,.88);border:1px solid var(--line);border-radius:999px;padding:6px 10px;font-size:12px;color:var(--muted)}
+  /* ——— шестерёнка + ластик: правый нижний угол ——— */
+  .gear{position:absolute;right:14px;bottom:calc(16px + env(safe-area-inset-bottom));width:52px;height:52px;z-index:20;border-radius:50%;padding:0;
+    background:#fff;border:1px solid var(--line);box-shadow:0 8px 22px rgba(150,130,220,.28);
+    font-size:22px;color:var(--ink);cursor:pointer;display:flex;align-items:center;justify-content:center}
+  .gear:hover{filter:brightness(1.05)}
+  .toolbtn{position:absolute;right:74px;bottom:calc(16px + env(safe-area-inset-bottom));width:52px;height:52px;z-index:20;border-radius:50%;padding:0;
+    background:#fff;border:1px solid var(--line);box-shadow:0 8px 22px rgba(150,130,220,.28);
+    color:var(--ink);cursor:pointer;display:none;align-items:center;justify-content:center}
+  .toolbtn.show{display:flex}
+  .toolbtn:hover{filter:brightness(1.05)}
+  .toolbtn .ic-pencil{display:none}
+  .toolbtn.eraserActive .ic-eraser{display:none}
+  .toolbtn.eraserActive .ic-pencil{display:block}
+  /* ——— удержание 3 секунды (кольцо-индикатор) ——— */
+  .holdring{position:absolute;width:36px;height:36px;border:3px solid var(--accent);border-radius:50%;
+    pointer-events:none;z-index:25;animation:holdfill 3s linear forwards}
+  @keyframes holdfill{0%{box-shadow:0 0 0 0 rgba(167,139,250,.45);transform:scale(.9)}
+    100%{box-shadow:0 0 0 12px rgba(167,139,250,0);transform:scale(1.2)}}
+  /* ——— точки-аннотации и карточки ——— */
+  .notept{position:absolute;width:18px;height:18px;min-height:0;padding:0;border-radius:50%;cursor:pointer;z-index:2;
+    background:#d16a94;border:2px solid #fff;box-shadow:0 2px 8px rgba(150,60,100,.35)}
+  .notept:hover{filter:brightness(1.08)}
+  .notept.flash{animation:noteflash 1.6s ease}
+  @keyframes noteflash{0%,100%{transform:scale(1)}50%{transform:scale(1.6);background:#ffb3c7}}
+  .notecard{position:absolute;z-index:30;width:240px;background:#fff;border:1px solid var(--line);border-radius:14px;
+    padding:10px;box-shadow:0 10px 30px rgba(60,40,120,.25)}
+  .notecard textarea{width:100%;min-height:64px;border:1px solid var(--line);border-radius:10px;padding:8px;
+    font-family:var(--ui);font-size:14px;color:var(--ink);resize:vertical;background:#fbfaff;
+    user-select:text;-webkit-user-select:text;-webkit-touch-callout:default}
+  .notecard .nb{display:flex;gap:6px;margin-top:8px}
+  .notecard .nb button{flex:1;padding:8px 10px;min-height:44px;font-size:13px}
+  .notecard .snippet{display:block;margin-bottom:4px}
+  /* ——— шторка настроек ——— */
+  .sheet{position:absolute;inset:0;z-index:50;display:none}
+  .sheet.open{display:block}
+  .sheet .bg{position:absolute;inset:0;border:0;padding:0;border-radius:0;background:rgba(40,30,70,.35);cursor:default}
+  .sheet .panel{position:absolute;left:0;right:0;bottom:0;max-height:78%;overflow-y:auto;background:#fff;
+    border-radius:24px 24px 0 0;padding:16px 16px calc(32px + env(safe-area-inset-bottom));box-shadow:0 -12px 40px rgba(60,40,120,.25)}
+  .sheethead{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+  .sheethead h2{font-size:17px;margin:0}
+  .sheethead button{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;background:#f6f3fc;border:1px solid var(--line);color:var(--ink);font-size:15px;cursor:pointer}
+  .sheet h3{font-size:12px;margin:16px 0 8px;color:var(--muted);text-transform:uppercase;letter-spacing:.5px}
+  .modes{display:flex;flex-direction:column;gap:8px}
+  .chip{display:flex;gap:8px;align-items:center;background:#fff;border:1px solid var(--line);color:var(--ink);
+    padding:11px 14px;min-height:46px;border-radius:14px;cursor:pointer;font-size:15px;text-align:left}
+  .chip .dot{width:9px;height:9px;border-radius:50%;background:#d9d4ea;flex:none}
+  .chip.active{font-weight:600}
+  .chip[data-m="bionic"].active{background:#d9f2e3;color:#2a4a38;border-color:#86e3c8}
+  .chip[data-m="bionic"].active .dot{background:#2f9c86}
+  .chip[data-m="mask"].active{background:#d6e9ff;color:#2c3e5c;border-color:#a9d4ff}
+  .chip[data-m="mask"].active .dot{background:#4a7fd4}
+  button{background:var(--accent);border:0;color:#2d2450;padding:11px 15px;min-height:44px;border-radius:12px;font-weight:600;cursor:pointer;font-size:14px;font-family:var(--ui)}
+  button:hover{filter:brightness(1.06)}
+  button:active{transform:scale(.96);filter:brightness(.94)}
+  button.ghost{background:#fff;border:1px solid var(--line);color:var(--ink)}
+  input[type=range]{accent-color:var(--accent);height:44px;flex:1}
+  .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+  .hint{color:var(--muted);font-size:13px;margin:0 0 10px}
+  .mark{display:flex;flex-direction:column;gap:8px;background:#fbfaff;border:1px solid var(--line);border-radius:12px;padding:10px;margin-bottom:8px}
+  .mark .type{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:#e6dcff;color:#3d2f5c;align-self:flex-start}
+  .snippet{font-size:14px}
+  .mark .nb{display:flex;gap:6px;margin-top:2px}
+  .mark .nb button{flex:1;min-height:44px;padding:8px 10px;font-size:13px}
+  .empty{color:var(--muted);font-size:14px}
+  /* ——— всплывающее сообщение ——— */
+  .toast{position:absolute;top:calc(40px + env(safe-area-inset-top));left:50%;transform:translateX(-50%);z-index:70;pointer-events:none;
+    background:rgba(46,36,74,.92);color:#fff;padding:8px 14px;border-radius:999px;font-size:13px;max-width:86%;text-align:center;
+    opacity:0;transition:.25s}
+  .toast.show{opacity:1}
+  /* ——— настоящий телефон: рамка убирается ——— */
+  @media (max-width:480px){
+    body{display:block;padding:0;min-height:0}
+    .phone{width:100%;height:100vh;height:100dvh;border-radius:0;padding:0;box-shadow:none}
+    .phone::before,.phone::after{display:none}
+    .screen{border-radius:0}
+    .notch{display:none}
+  }
+</style>
+</head>
+<body>
+<div class="phone">
+  <div class="screen">
+    <div class="notch"></div>
+
+    <div id="book"><canvas id="pad"></canvas>
+      <div class="ctlbar">
+        <div class="grp">
+          <button id="btnPrevPage" aria-label="Предыдущая страница" title="Предыдущая страница">&#8249;</button>
+          <button id="btnNextPage" aria-label="Следующая страница" title="Следующая страница">&#8250;</button>
+        </div>
+        <div class="grp">
+          <button id="btnLineUp" aria-label="Строка выше" title="Строка выше">&#8593;</button>
+          <button id="btnLineDown" aria-label="Строка ниже" title="Строка ниже">&#8595;</button>
+        </div>
+        <span class="badge" id="lineBadge"></span>
+      </div>
+    </div>
+
+    <button class="gear" id="btnGear" aria-label="Настройки" title="Настройки">&#9881;&#65038;</button>
+    <button class="toolbtn" id="toolbtn" aria-label="Переключить карандаш и ластик" title="Ластик: нажми, чтобы стереть свои рисунки (или вернуться к карандашу)">
+      <svg class="ic-eraser" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M8.6 12.4l6-6a2 2 0 0 1 2.8 0l2.2 2.2a2 2 0 0 1 0 2.8l-4.6 4.6H9.4l-.8-.8a2 2 0 0 1 0-2.8z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M5 20h14" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+      <svg class="ic-pencil" viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M4 20l1-4L16.5 4.5a2 2 0 0 1 2.8 0l.2.2a2 2 0 0 1 0 2.8L8 19l-4 1z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg>
+    </button>
+
+    <div class="sheet" id="sheet">
+      <button class="bg" id="sheetBg" aria-label="Закрыть настройки"></button>
+      <div class="panel">
+        <div class="sheethead">
+          <h2>Настройки</h2>
+          <button id="btnClose" aria-label="Закрыть">&#10005;</button>
+        </div>
+        <h3>Режимы чтения</h3>
+        <div class="modes">
+          <button class="chip" data-m="bionic"><span class="dot"></span>Bionic reading</button>
+          <button class="chip" data-m="mask" id="maskRow"><span class="dot"></span>Маскировка строки<span class="badge" id="maskState" style="margin-left:auto;padding:3px 10px">выкл</span></button>
+          <span class="hint">Карандаш: двойное нажатие по тексту. Ластик: стирает только то, к чему прикоснулся. Аннотация: удерживай 3 секунды — появится точка.</span>
+        </div>
+        <h3>Bionic · доля жирных букв</h3>
+        <div class="row">
+          <input type="range" id="bionicFrac" min="0.3" max="0.6" step="0.05" value="0.45">
+          <span class="badge" id="fracVal">доля: 45%</span>
+        </div>
+        <h3>Окно строк (bionic)</h3>
+        <div class="row">
+          <input type="range" id="winLines" min="1" max="6" step="1" value="1">
+          <span class="badge" id="winVal">окно: 1 строка</span>
+        </div>
+        <h3>Автопрокрутка</h3>
+        <div class="row"><button class="ghost" id="autoToggle">&#9654; автопрокрутка</button></div>
+        <div class="row">
+          <input type="range" id="autoSpeed" min="0.5" max="3" step="0.25" value="1">
+          <span class="badge" id="speedVal">скорость: 1&#215;</span>
+        </div>
+        <h3>База фрагментов и аннотаций</h3>
+        <p class="hint">Обведи фрагмент карандашом — он уйдёт в базу. Удержание 3 секунд ставит точку-аннотацию; нажми на точку, чтобы прочитать, изменить или удалить.</p>
+        <div id="fragLib"></div>
+        <h3>Данные</h3>
+        <button class="ghost" id="btnReset" style="width:100%">Сбросить все данные</button>
+        <p class="hint">Удалит заметки, обводки и настройки на этом устройстве и начнёт с чистого листа.</p>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"></div>
+    <div class="homebar"></div>
+  </div>
+</div>
+
+<script>
+const LINES=[
+  '– Я в обморок оттого тогда упал, что было душно и краской масляною пахло, – сказал Раскольников.',
+  '– Еще объясняет!',
+  'Да и не одна краска: воспаление весь месяц приготовлялось; Зосимов-то налицо!',
+  'А только как этот мальчишка теперь убит, так ты себе представить не можешь!',
+  '«Мизинца, говорит, этого человека не стою!» Твоего то есть.',
+  'У него иногда, брат, добрые чувства.',
+  'Но урок, урок ему сегодняшний в «Хрустальном дворце», это верх совершенства!',
+  'Ведь ты его испугал сначала, до судорог довел!',
+  'Ты ведь почти заставил его опять убедиться во всей этой безобразной бессмыслице и потом, вдруг, – язык ему выставил: «На, дескать, что, взял!» Совершенство!',
+  'Раздавлен, уничтожен теперь!',
+  'Мастер ты, ей-богу, так их и надо.',
+  'Эх, не было меня там!',
+  'Ждал он тебя теперь ужасно.',
+  'Порфирий тоже желает с тобой познакомиться…',
+  '– А… уж и этот…',
+  'А в сумасшедшие-то меня почему записали?',
+  '– То есть не в сумасшедшие.',
+  'Я, брат, кажется, слишком тебе разболтался…',
+  'Поразило, видишь ли, его давеча то, что тебя один только этот пункт интересует; теперь ясно, почему интересует; зная все обстоятельства… и как это тебя раздражило тогда и вместе с болезнью сплелось…',
+  'Я, брат, пьян немного, только черт его знает, у него какая-то есть своя идея…',
+  'Я тебе говорю: на душевных болезнях помешался.',
+  'А только ты плюнь…',
+  'С полминуты оба помолчали.',
+  '– Слушай, Разумихин, – заговорил Раскольников, – я тебе хочу сказать прямо: я сейчас у мертвого был, один чиновник умер… я там все мои деньги отдал… и, кроме того, меня целовало сейчас одно существо, которое, если б я и убил кого-нибудь, тоже бы… одним словом, я там видел еще другое одно существо… с огненным пером… а впрочем, я завираюсь; я очень слаб, поддержи меня… сейчас ведь и лестница…',
+  '– Что с тобой?',
+  'Что с тобой?',
+  '– спрашивал встревоженный Разумихин.',
+  '– Голова немного кружится, только не в том дело, а в том, что мне так грустно, так грустно! точно женщине… право!',
+  'Смотри, это что?',
+  'Смотри! смотри!',
+  '– Что такое?',
+  '– Разве не видишь?',
+  'Свет в моей комнате, видишь?',
+  'В щель…',
+  'Они уже стояли перед последнею лестницей, рядом с хозяйкиною дверью, и действительно заметно было снизу, что в каморке Раскольникова свет.',
+  '– Странно!',
+  'Настасья, может быть, – заметил Разумихин.',
+  '– Никогда ее в это время у меня не бывает, да и спит она давно, но… мне все равно!',
+  'Прощай!',
+  '– Что ты?',
+  'Да я провожу тебя, вместе войдем!',
+  '– Знаю, что вместе войдем, но мне хочется здесь пожать тебе руку и здесь с тобой проститься.',
+  'Ну, давай руку, прощай!',
+  '– Что с тобой, Родя?',
+  '– Ничего; пойдем; ты будешь свидетелем…',
+  'Они стали взбираться на лестницу, и у Разумихина мелькнула мысль, что Зосимов-то, может быть, прав.',
+  '«Эх!',
+  'Расстроил я его моей болтовней!» – пробормотал он про себя.',
+  'Вдруг, подходя к двери, они услышали в комнате голоса.',
+  '– Да что тут такое?',
+  '– вскричал Разумихин.',
+  'Раскольников первый взялся за дверь и отворил ее настежь, отворил и стал на пороге как вкопанный.',
+  'Мать и сестра его сидели у него на диване и ждали уже полтора часа.',
+  'Почему же он всего менее их ожидал и всего менее о них думал, несмотря на повторившееся даже сегодня известие, что они выезжают, едут, сейчас прибудут?',
+  'Все эти полтора часа они наперебрас расспрашивали Настасью, стоявшую и теперь перед ними и уже успевшую рассказать им всю подноготную.',
+  'Они себя не помнили от испуга, когда услышали, что он «сегодня сбежал», больной и, как видно из рассказа, непременно в бреду!',
+  '«Боже, что с ним!» Обе плакали, обе вынесли крестную муку в эти полтора часа ожидания.',
+  'Радостный, восторженный крик встретил появление Раскольникова.',
+  'Обе бросились к нему.',
+  'Но он стоял как мертвый; невыносимое внезапное сознание ударило в него, как громом.',
+  'Да и руки его не поднимались обнять их: не могли.',
+  'Мать и сестра сжимали его в объятиях, целовали его, смеялись, плакали…',
+  'Он ступил шаг, покачнулся и рухнулся на пол в обмороке.',
+  'Тревога, крики ужаса, стоны…',
+  'Разумихин, стоявший на пороге, влетел в комнату, схватил больного в свои мощные руки, и тот мигом очутился на диване.',
+  '– Ничего, ничего!',
+  '– кричал он матери и сестре, – это обморок, это дрянь!',
+  'Сейчас только доктор сказал, что ему гораздо лучше, что он совершенно здоров!',
+  'Воды!',
+  'Ну, вот уж он и приходит в себя, ну, вот и очнулся!..',
+  'И, схватив за руку Дунечку так, что чуть не вывернул ей руки, он пригнул ее посмотреть на то, что «вот уж он и очнулся».',
+  'И мать и сестра смотрели на Разумихина как на провидение, с умилением и благодарностью; они уже слышали от Настасьи, чем был для их Роди, во все время болезни, этот «расторопный молодой человек», как назвала его, в тот же вечер, в интимном разговоре с Дуней, сама Пульхерия Александровна Раскольникова.'
+];
+const book=document.getElementById('book');
+const canvas=document.getElementById('pad');
+const ctx=canvas.getContext('2d');
+const SPLIT=56; // предложений на стр. 115 и 116 (pages.json)
+const PAGES=[{p:115,from:0,to:SPLIT},{p:116,from:SPLIT,to:LINES.length}];
+const modes={bionic:false,mask:false,pencil:false};
+let bionicFrac=0.45;
+let autoOn=false, autoTimer=null, autoSpeed=1, activeLine=0, curPage=0;
+let tool='none';           // none | pencil | eraser
+let winLines=1;            // размер окна строк для bionic
+const frags=[]; let fragId=0;
+const notes=[]; let noteId=0;
+
+// ---- персистентность: localStorage, версия, всё в try/catch ----
+const STORE_KEY='adhd-reader:v1', STORE_VERSION=1;
+function saveStore(){
+  try{
+    localStorage.setItem(STORE_KEY, JSON.stringify({
+      v:STORE_VERSION, frags, notes,
+      settings:{bionic:modes.bionic,mask:modes.mask,bionicFrac,winLines,autoOn,autoSpeed},
+      page:curPage, line:activeLine
+    }));
+  }catch(e){ /* приватный режим или кончилась квота — приложение продолжает работать */ }
+}
+function loadStore(){
+  try{
+    const raw=localStorage.getItem(STORE_KEY);
+    if(!raw) return null;
+    const d=JSON.parse(raw);
+    if(!d || d.v!==STORE_VERSION){ try{ localStorage.removeItem(STORE_KEY); }catch(e){} return null; }
+    return d;
+  }catch(e){ try{ localStorage.removeItem(STORE_KEY); }catch(e2){} return null; }
+}
+
+// ---- всплывающее сообщение ----
+const toastEl=document.getElementById('toast'); let toastTimer=null;
+function toast(msg){
+  toastEl.textContent=msg; toastEl.classList.add('show');
+  clearTimeout(toastTimer); toastTimer=setTimeout(()=>toastEl.classList.remove('show'),2400);
+}
+
+// ---- шторка настроек ----
+const sheet=document.getElementById('sheet');
+function closeSheet(){ sheet.classList.remove('open'); }
+document.getElementById('btnGear').onclick=()=>sheet.classList.add('open');
+document.getElementById('btnClose').onclick=closeSheet;
+document.getElementById('sheetBg').onclick=closeSheet;
+
+// ---- сброс всех данных ----
+document.getElementById('btnReset').onclick=()=>{
+  if(!confirm('Сбросить все данные? Заметки, обводки и настройки будут удалены с этого устройства.')) return;
+  try{ localStorage.removeItem(STORE_KEY); }catch(e){}
+  frags.length=0; fragId=0; notes.length=0; noteId=0;
+  modes.bionic=false; modes.mask=false;
+  bionicFrac=0.45; winLines=1; autoSpeed=1;
+  stopAuto();
+  document.getElementById('bionicFrac').value=0.45;
+  document.getElementById('fracVal').textContent='доля: 45%';
+  document.getElementById('winLines').value=1;
+  document.getElementById('winVal').textContent='окно: 1 строка';
+  document.getElementById('autoSpeed').value=1;
+  document.getElementById('speedVal').textContent='скорость: 1×';
+  document.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
+  document.getElementById('maskState').textContent='выкл';
+  book.classList.remove('mask');
+  closeSheet();
+  activeLine=0;
+  renderLib(); showPage(0); // чистый лист: первая страница, первая строка
+  toast('Данные сброшены — чистый лист.');
+};
+
+// ---- страницы: стрелки влево / вправо ----
+const btnPrevPage=document.getElementById('btnPrevPage');
+const btnNextPage=document.getElementById('btnNextPage');
+function showPage(i){
+  if(i<0||i>=PAGES.length) return;
+  if(autoOn) stopAuto();
+  curPage=i;
+  renderLines();
+  fitCanvas();
+  btnPrevPage.disabled=(i===0);
+  btnNextPage.disabled=(i===PAGES.length-1);
+  saveStore();
+}
+btnPrevPage.onclick=()=>showPage(curPage-1);
+btnNextPage.onclick=()=>showPage(curPage+1);
+
+// ---- книга: строки текущей страницы ----
+function bionic(t){
+  return t.split(' ').map(w=>{
+    const k=Math.max(1,Math.round(w.length*bionicFrac));
+    return '<b>'+w.slice(0,k)+'</b>'+w.slice(k);
+  }).join(' ');
+}
+function renderLines(){
+  const pg=PAGES[curPage];
+  book.querySelectorAll('.line').forEach(el=>el.remove());
+  for(let i=pg.from;i<pg.to;i++){
+    const d=document.createElement('div');
+    d.className='line'; d.dataset.i=i;
+    d.innerHTML = modes.bionic ? bionic(LINES[i]) : LINES[i];
+    book.insertBefore(d,canvas);
+  }
+  book.classList.toggle('mask',modes.mask);
+  closePop();
+  const oldEd=book.querySelector('.notecard:not(#notepop)'); if(oldEd) oldEd.remove();
+  renderMarkers();
+  setActive(activeLine,true);
+}
+
+// ---- маскировка / окно строк / строки вверх-вниз ----
+function setActive(i,scroll){
+  const pg=PAGES[curPage];
+  if(i<pg.from) i=pg.from;
+  if(i+winLines>pg.to) i=Math.max(pg.from,pg.to-winLines);
+  if(i>=pg.to) i=pg.to-1;
+  activeLine=i;
+  const end=Math.min(i+winLines,pg.to);
+  book.querySelectorAll('.line').forEach(el=>{
+    const li=+el.dataset.i;
+    el.classList.toggle('active',li>=i&&li<end);
+  });
+  document.getElementById('lineBadge').textContent='строка '+(activeLine-pg.from+1)+'/'+(pg.to-pg.from);
+  if(scroll){
+    const el=book.querySelector('.line[data-i="'+activeLine+'"]');
+    if(el) el.scrollIntoView({behavior:'smooth',block:'center'});
+  }
+  saveStore();
+}
+document.getElementById('btnLineUp').onclick=()=>{
+  setActive(activeLine-winLines,true); // setActive сам ограничит верх страницы
+};
+document.getElementById('btnLineDown').onclick=()=>{
+  setActive(activeLine+winLines,true); // окно двигается на размер окна — «прочитали строки, идём дальше»
+};
+
+// ---- автопрокрутка (в настройках, со скоростью) ----
+const autoToggle=document.getElementById('autoToggle');
+function autoTick(){
+  if(activeLine+winLines>=PAGES[curPage].to){ stopAuto(); return; } // окно дошло до конца страницы — стоп
+  setActive(activeLine+winLines,true);
+}
+function startAuto(){
+  if(activeLine+winLines>=PAGES[curPage].to){ toast('Это конец страницы — автопрокрутка не пошла.'); return; }
+  autoOn=true; autoToggle.textContent='⏸ пауза';
+  clearInterval(autoTimer);
+  autoTimer=setInterval(autoTick, 2000/autoSpeed);
+  saveStore();
+}
+function stopAuto(){
+  autoOn=false; clearInterval(autoTimer);
+  autoToggle.textContent='▶ автопрокрутка';
+  saveStore();
+}
+autoToggle.onclick=()=>{ if(autoOn) stopAuto(); else startAuto(); };
+document.getElementById('autoSpeed').oninput=function(){
+  autoSpeed=parseFloat(this.value);
+  document.getElementById('speedVal').textContent='скорость: '+autoSpeed+'×';
+  if(autoOn){ clearInterval(autoTimer); autoTimer=setInterval(autoTick, 2000/autoSpeed); }
+  saveStore();
+};
+
+// ---- окно строк клавишами ← / → (шаг = размер окна) ----
+window.addEventListener('keydown',e=>{
+  const t=e.target;
+  if(t && (t.tagName==='INPUT'||t.tagName==='TEXTAREA'||t.isContentEditable)) return; // не мешаем ползункам и полям
+  if(e.key==='ArrowRight'){ e.preventDefault(); setActive(activeLine+winLines,true); }
+  else if(e.key==='ArrowLeft'){ e.preventDefault(); setActive(activeLine-winLines,true); }
+});
+
+// ---- bionic: доля жирных букв ----
+document.getElementById('bionicFrac').oninput=function(){
+  bionicFrac=parseFloat(this.value);
+  document.getElementById('fracVal').textContent='доля: '+Math.round(bionicFrac*100)+'%';
+  renderLines();
+  saveStore();
+};
+
+// ---- bionic: окно строк (сколько строк горит) ----
+function pluralLines(n){ return n===1?'строка':(n>=2&&n<=4?'строки':'строк'); }
+document.getElementById('winLines').oninput=function(){
+  winLines=parseInt(this.value,10);
+  document.getElementById('winVal').textContent='окно: '+winLines+' '+pluralLines(winLines);
+  setActive(activeLine,true);
+  saveStore();
+};
+
+// ---- инструмент: карандаш / ластик ----
+const toolbtn=document.getElementById('toolbtn');
+function setTool(t){
+  tool=t;
+  const active=t!=='none';
+  modes.pencil=(t==='pencil');
+  book.classList.toggle('pencil',active);
+  canvas.style.pointerEvents=active?'auto':'none';
+  canvas.style.cursor=t==='eraser'?'cell':'crosshair';
+  toolbtn.classList.toggle('show',active);
+  toolbtn.classList.toggle('eraserActive',t==='eraser');
+}
+// двойное нажатие — карандаш вкл/выкл (ластик так же гаснет)
+book.addEventListener('dblclick',e=>{
+  if(sheet.classList.contains('open')) return;
+  if(e.target.closest('button,textarea,input,.notept,.ctlbar,.notecard')) return;
+  e.preventDefault();
+  setTool(tool==='none'?'pencil':'none');
+  toast(tool==='none'?'Карандаш выключен.':'Карандаш: рисуй по тексту. Ластик — кнопка рядом с шестерёнкой. Двойное нажатие — выключить.');
+});
+// иконка рядом с шестерёнкой: один тап — карандаш ↔ ластик
+toolbtn.onclick=()=>{
+  setTool(tool==='pencil'?'eraser':'pencil');
+  toast(tool==='eraser'?'Ластик: веди по своим рисункам — стирает только то, к чему прикоснулся. Двойное нажатие — выключить.':'Карандаш включён: рисуй по тексту.');
+};
+
+// ---- рисование и стирание ----
+function fitCanvas(){
+  const w=book.clientWidth, h=book.scrollHeight; // весь прокручиваемый контент страницы
+  canvas.width=w; canvas.height=h;
+  canvas.style.width=w+'px'; canvas.style.height=h+'px';
+  redrawPage();
+}
+function drawStroke(s){
+  ctx.strokeStyle='#a78bfa'; ctx.lineWidth=3; ctx.lineCap='round'; ctx.lineJoin='round';
+  ctx.beginPath();
+  if(s.length===1){ // одиночная точка после частичного стирания
+    ctx.fillStyle='#a78bfa'; ctx.arc(s[0][0],s[0][1],1.6,0,Math.PI*2); ctx.fill(); return;
+  }
+  s.forEach((p,i)=> i?ctx.lineTo(p[0],p[1]):ctx.moveTo(p[0],p[1]));
+  ctx.stroke();
+}
+function redrawPage(){
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  frags.forEach(f=>{ if(f.page===curPage) f.strokes.forEach(drawStroke); });
+}
+
+let drawing=false, erasing=false, cur=null;
+function pt(e){ const r=canvas.getBoundingClientRect(); return [e.clientX-r.left, e.clientY-r.top]; }
+function eraseAt(p){
+  // «как в жизни»: стираем только те точки, к которым прикоснулся ластик,
+  // а штрих распадается на оставшиеся куски
+  const R=14; let removed=0;
+  for(let i=frags.length-1;i>=0;i--){
+    const f=frags[i]; if(f.page!==curPage) continue;
+    const newStrokes=[]; let touched=false;
+    f.strokes.forEach(s=>{
+      let run=[];
+      s.forEach(q=>{
+        if(Math.hypot(q[0]-p[0],q[1]-p[1])<R){ touched=true; removed++; if(run.length){ newStrokes.push(run); run=[]; } }
+        else run.push(q);
+      });
+      if(run.length) newStrokes.push(run);
+    });
+    if(touched){
+      f.strokes=newStrokes;
+      if(!f.strokes.length) frags.splice(i,1); // стёрли всё — фрагмент уходит из базы
+    }
+  }
+  if(removed){ redrawPage(); renderLib(); saveStore(); }
+}
+canvas.addEventListener('pointerdown',e=>{
+  if(tool==='pencil'){ drawing=true; cur=[pt(e)]; try{ canvas.setPointerCapture(e.pointerId); }catch(_){} }
+  else if(tool==='eraser'){ erasing=true; eraseAt(pt(e)); }
+});
+canvas.addEventListener('pointermove',e=>{
+  if(drawing){ const p=pt(e); const prev=cur[cur.length-1]; cur.push(p); drawStroke([prev,p]); }
+  else if(erasing){ eraseAt(pt(e)); }
+});
+canvas.addEventListener('pointerup',()=>{ if(drawing){ drawing=false; finishStroke(); } erasing=false; });
+canvas.addEventListener('pointercancel',()=>{ drawing=false; cur=null; erasing=false; });
+
+function finishStroke(){
+  if(!cur || cur.length<2){ cur=null; return; }
+  const xs=cur.map(p=>p[0]), ys=cur.map(p=>p[1]);
+  const bb={x1:Math.min(...xs),x2:Math.max(...xs),y1:Math.min(...ys),y2:Math.max(...ys)};
+  const br=book.getBoundingClientRect();
+  const hit=[];
+  book.querySelectorAll('.line').forEach(el=>{
+    const lr=el.getBoundingClientRect();
+    // строки переводим в координаты контента: штрих хранится в координатах canvas
+    // (весь прокручиваемый контент), а rect — в координатах экрана; без scrollTop
+    // при прокрученной книге фрагмент «не цепляет» ни одной строки
+    const top=lr.top-br.top+book.scrollTop, bot=lr.bottom-br.top+book.scrollTop;
+    const l=lr.left-br.left, r=lr.right-br.left;
+    if(bb.x2>l && bb.x1<r && bb.y2>top && bb.y1<bot) hit.push(+el.dataset.i);
+  });
+  if(hit.length){
+    const text=hit.map(i=>LINES[i]).join(' ');
+    const key=curPage+':'+hit.join(',');           // тот же фрагмент = та же страница + те же строки
+    const same=frags.find(f=>f.key===key);
+    if(same){
+      same.strokes.push(cur);                      // дубликат не создаём — обводка просто добавляется к существующему фрагменту
+      toast('Такой фрагмент уже есть в базе — новая обводка добавлена к нему.');
+    }else{
+      frags.unshift({id:++fragId, key, page:curPage, lines:hit, text, strokes:[cur]});
+      toast('Фрагмент сохранён в базу ('+hit.length+' стр.). «→ к фрагменту» в настройках вернёт тебя к нему.');
+    }
+    renderLib();
+  }else{
+    toast('Карандаш не зацепил ни одной строки — обведи текст пошире.');
+  }
+  saveStore();
+  cur=null;
+}
+
+// ---- аннотации: удержание 3 секунды ----
+let holdTimer=null, holdRing=null, holdClean=null;
+function clearHold(){
+  if(holdTimer){ clearTimeout(holdTimer); holdTimer=null; }
+  if(holdRing){ holdRing.remove(); holdRing=null; }
+  if(holdClean){ holdClean.forEach(([t,n,f])=>t.removeEventListener(n,f)); holdClean=null; }
+}
+book.addEventListener('pointerdown',e=>{
+  if(sheet.classList.contains('open')) return;
+  if(e.target.closest('button,textarea,input,.notept,.ctlbar,.notecard,.holdring')) return;
+  const br=book.getBoundingClientRect();
+  const sx=e.clientX, sy=e.clientY;
+  const x=sx-br.left, y=sy-br.top+book.scrollTop;
+  clearHold();
+  holdRing=document.createElement('div'); holdRing.className='holdring';
+  holdRing.style.left=(x-18)+'px'; holdRing.style.top=(y-18)+'px';
+  book.appendChild(holdRing);
+  const mv=ev=>{ if(Math.hypot(ev.clientX-sx,ev.clientY-sy)>8) clearHold(); };
+  const up=()=>clearHold();
+  window.addEventListener('pointermove',mv);
+  window.addEventListener('pointerup',up);
+  window.addEventListener('pointercancel',up);
+  holdClean=[[window,'pointermove',mv],[window,'pointerup',up],[window,'pointercancel',up]];
+  holdTimer=setTimeout(()=>{ clearHold(); openNoteEditor(x,y); },3000);
+});
+book.addEventListener('contextmenu',e=>{ if(holdTimer) e.preventDefault(); });
+
+function openNoteEditor(x,y,existing){
+  closePop();
+  const w=Math.min(240,book.clientWidth-8);
+  const left=Math.max(4,Math.min(x-w/2,book.clientWidth-w-4));
+  const top=Math.max(4,Math.min(y+14,book.scrollHeight-160));
+  const d=document.createElement('div'); d.className='notecard';
+  d.style.left=left+'px'; d.style.top=top+'px'; d.style.width=w+'px';
+  d.innerHTML='<textarea placeholder="Заметка к этому месту…" aria-label="Текст аннотации"></textarea>'+
+    '<div class="nb"><button class="save">сохранить</button><button class="ghost cancel">отмена</button></div>';
+  book.appendChild(d);
+  const ta=d.querySelector('textarea'); if(existing) ta.value=existing.text; ta.focus();
+  d.querySelector('.save').onclick=()=>{
+    const t=ta.value.trim();
+    if(!t){ ta.focus(); return; }
+    if(existing){ existing.text=t; toast('Аннотация обновлена.'); }
+    else{ notes.unshift({id:++noteId,page:curPage,x,y,text:t}); toast('Аннотация сохранена в базу — точка осталась на месте.'); }
+    d.remove(); renderMarkers(); renderLib(); saveStore();
+  };
+  d.querySelector('.cancel').onclick=()=>d.remove();
+}
+
+function renderMarkers(){
+  book.querySelectorAll('.notept').forEach(el=>el.remove());
+  notes.filter(n=>n.page===curPage).forEach(n=>{
+    const b=document.createElement('button');
+    b.className='notept'; b.dataset.id=n.id;
+    b.style.left=(n.x-9)+'px'; b.style.top=(n.y-9)+'px';
+    b.title='Аннотация — нажми, чтобы прочитать, изменить или удалить';
+    b.setAttribute('aria-label','Аннотация');
+    b.onclick=ev=>{ ev.stopPropagation(); showNotePop(n); };
+    book.appendChild(b);
+  });
+}
+function closePop(){ const p=document.getElementById('notepop'); if(p) p.remove(); }
+function showNotePop(n){
+  closePop();
+  const w=Math.min(240,book.clientWidth-8);
+  const left=Math.max(4,Math.min(n.x+14,book.clientWidth-w-4));
+  const top=Math.max(4,n.y-12);
+  const d=document.createElement('div'); d.className='notecard'; d.id='notepop';
+  d.style.left=left+'px'; d.style.top=top+'px'; d.style.width=w+'px';
+  d.innerHTML='<span class="snippet"></span><div class="nb"><button class="ghost edit">изменить</button><button class="ghost del">удалить</button></div>'+
+    '<div class="nb"><button class="ghost close">закрыть</button></div>';
+  d.querySelector('.snippet').textContent=n.text;
+  d.querySelector('.close').onclick=closePop;
+  d.querySelector('.edit').onclick=()=>openNoteEditor(n.x,n.y,n);
+  d.querySelector('.del').onclick=()=>deleteNote(n.id);
+  book.appendChild(d);
+}
+
+function deleteNote(id){
+  const i=notes.findIndex(x=>x.id===id); if(i<0) return;
+  notes.splice(i,1); closePop(); renderMarkers(); renderLib(); saveStore();
+  toast('Аннотация удалена.');
+}
+function editNoteFromLib(id){
+  const n=notes.find(x=>x.id===id); if(!n) return;
+  closeSheet();
+  if(n.page!==curPage){ showPage(n.page); }
+  setTimeout(()=>openNoteEditor(n.x,n.y,n),80); // редактор — после отрисовки страницы
+}
+
+// ---- база фрагментов и аннотаций (в настройках) ----
+function esc(s){ return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function renderLib(){
+  const lib=document.getElementById('fragLib');
+  let html='';
+  if(frags.length) html+=frags.map(f=>{
+    const s=f.text.length>70?f.text.slice(0,70)+'…':f.text;
+    const pg=PAGES[f.page];
+    return '<div class="mark"><span class="type">рисунок · стр. '+pg.p+'</span><span class="snippet">'+esc(s)+'</span>'+
+           '<button class="ghost" data-go="'+f.id+'">→ к фрагменту</button></div>';
+  }).join('');
+  if(notes.length) html+=notes.map(n=>{
+    const s=n.text.length>70?n.text.slice(0,70)+'…':n.text;
+    return '<div class="mark"><span class="type">аннотация · стр. '+PAGES[n.page].p+'</span><span class="snippet">'+esc(s)+'</span>'+
+           '<div class="nb"><button class="ghost" data-note="'+n.id+'">→ посмотреть</button><button class="ghost" data-note-edit="'+n.id+'">изменить</button><button class="ghost" data-note-del="'+n.id+'">удалить</button></div></div>';
+  }).join('');
+  lib.innerHTML=html||'<div class="empty">База пуста: обведи фрагмент карандашом или удерживай 3 секунды — появится точка-аннотация.</div>';
+  lib.querySelectorAll('[data-go]').forEach(b=>b.addEventListener('click',()=>jumpTo(+b.dataset.go)));
+  lib.querySelectorAll('[data-note]').forEach(b=>b.addEventListener('click',()=>jumpToNote(+b.dataset.note)));
+  lib.querySelectorAll('[data-note-edit]').forEach(b=>b.addEventListener('click',()=>editNoteFromLib(+b.dataset.noteEdit)));
+  lib.querySelectorAll('[data-note-del]').forEach(b=>b.addEventListener('click',()=>deleteNote(+b.dataset.noteDel)));
+}
+function jumpTo(id){
+  const f=frags.find(x=>x.id===id); if(!f) return;
+  closeSheet(); // шторка убирается — видно текст
+  if(f.page!==curPage){ showPage(f.page); } // переключить страницу — рисунок вернётся
+  setTimeout(()=>{
+    const el=book.querySelector('.line[data-i="'+f.lines[0]+'"]');
+    if(el){
+      el.scrollIntoView({behavior:'smooth',block:'center'});
+      el.classList.add('flash');
+      setTimeout(()=>el.classList.remove('flash'),1600);
+    }
+  },50); // дать странице отрисоваться
+}
+function jumpToNote(id){
+  const n=notes.find(x=>x.id===id); if(!n) return;
+  closeSheet();
+  if(n.page!==curPage){ showPage(n.page); }
+  setTimeout(()=>{
+    const el=book.querySelector('.notept[data-id="'+id+'"]');
+    if(el){
+      el.scrollIntoView({behavior:'smooth',block:'center'});
+      el.classList.add('flash');
+      setTimeout(()=>el.classList.remove('flash'),1600);
+      showNotePop(n);
+    }
+  },60);
+}
+
+// ---- режимы: несколько можно включить одновременно ----
+document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>{
+  const m=c.dataset.m;
+  modes[m]=!modes[m];
+  c.classList.toggle('active',modes[m]);
+  if(m==='mask') document.getElementById('maskState').textContent=modes.mask?'вкл':'выкл';
+  if(m==='bionic') renderLines();
+  else book.classList.toggle('mask',modes.mask);
+  redrawPage();
+  saveStore();
+  if(m==='mask'&&modes.mask) toast('Маскировка: горит окно строк — его ширину задай ползунком «Окно строк».');
+  if(m==='bionic'&&modes.bionic) toast('Bionic: первые буквы слов жирные; окно строк — сколько строк горит.');
+}));
+
+setTool('none');
+// ---- восстановление сохранённого состояния ----
+(function restore(){
+  const d=loadStore();
+  if(!d){ renderLib(); showPage(0); window.addEventListener('resize',fitCanvas); return; }
+  try{
+    if(Array.isArray(d.frags)) frags.push(...d.frags);
+    if(Array.isArray(d.notes)) notes.push(...d.notes);
+    frags.forEach(f=>{ fragId=Math.max(fragId,f.id||0); });
+    notes.forEach(n=>{ noteId=Math.max(noteId,n.id||0); });
+    const s=d.settings||{};
+    modes.bionic=!!s.bionic; modes.mask=!!s.mask;
+    if(typeof s.bionicFrac==='number') bionicFrac=Math.min(0.6,Math.max(0.3,s.bionicFrac));
+    if(typeof s.winLines==='number') winLines=Math.min(6,Math.max(1,Math.round(s.winLines)));
+    if(typeof s.autoSpeed==='number') autoSpeed=Math.min(3,Math.max(0.5,s.autoSpeed));
+    const wantAuto=(typeof s.autoOn==='boolean')&&s.autoOn; // showPage внутри вызывает stopAuto — запоминаем желаемое состояние
+    document.getElementById('bionicFrac').value=bionicFrac;
+    document.getElementById('fracVal').textContent='доля: '+Math.round(bionicFrac*100)+'%';
+    document.getElementById('winLines').value=winLines;
+    document.getElementById('winVal').textContent='окно: '+winLines+' '+pluralLines(winLines);
+    document.getElementById('autoSpeed').value=autoSpeed;
+    document.getElementById('speedVal').textContent='скорость: '+autoSpeed+'×';
+    document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('active',modes[c.dataset.m]));
+    document.getElementById('maskState').textContent=modes.mask?'вкл':'выкл';
+    const page=Math.min(PAGES.length-1,Math.max(0,(typeof d.page==='number')?d.page:0));
+    if(typeof d.line==='number') activeLine=d.line;
+    renderLib();
+    showPage(page); // внутри может остановить автопрокрутку
+    autoOn=false;
+    if(wantAuto) startAuto(); // startAuto сам включит autoOn и таймер; в конце страницы останется выключенной
+    window.addEventListener('resize',fitCanvas);
+  }catch(e){ renderLib(); showPage(0); window.addEventListener('resize',fitCanvas); }
+})();
+// ---- service worker: регистрация (PWA) ----
+if('serviceWorker' in navigator){
+  window.addEventListener('load',()=>{ try{ navigator.serviceWorker.register('sw.js').catch(()=>{}); }catch(e){} });
+}
+</script>
+</body>
+</html>

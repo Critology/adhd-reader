@@ -1,0 +1,8 @@
+# вендоренные зависимости утилит (pypdf, pillow)
+.pylibs/
+__pycache__/
+
+# сгенерированные тест-артефакты (ptest.html собирается из index.html + harness.js)
+ptest.html
+mini.html
+raw_debug.txt

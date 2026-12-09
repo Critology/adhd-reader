@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SW test</title></head>
+<body>
+<p>SW test page</p>
+<script>
+(async function(){
+  const T=[];
+  try{
+    const reg=await navigator.serviceWorker.ready;
+    T.push('r1');
+    const keys=await caches.keys();
+    T.push('k'+(keys.includes('adhd-reader-v1')?1:0)+'n'+keys.length);
+    const m=await caches.match('./index.html');
+    T.push('m'+(m?1:0));
+    T.push('c'+(navigator.serviceWorker.controller?1:0));
+    const m2=await caches.match('./manifest.webmanifest');
+    T.push('mf'+(m2?1:0));
+    const m3=await caches.match('./icon-192.png');
+    T.push('ic'+(m3?1:0));
+  }catch(e){ T.push('ERR:'+String(e&&e.message||e).slice(0,60)); }
+  document.title='SW '+T.join(' ');
+})();
+</script>
+</body>
+</html>
