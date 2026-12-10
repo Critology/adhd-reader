@@ -5,5 +5,6 @@ __pycache__/
 # сгенерированные тест-артефакты (ptest.html собирается из index.html + harness.js)
 ptest.html
 tscale-test.html
+ctlbar-test.html
 mini.html
 raw_debug.txt

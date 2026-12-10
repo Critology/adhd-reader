@@ -1,6 +1,6 @@
 // Service Worker: cache-first для app shell + версионируемый кэш.
 // При смене версии старые кэши удаляются.
-const VERSION='adhd-reader-v3';
+const VERSION='adhd-reader-v4';
 const SHELL=['./','./index.html','./manifest.webmanifest','./icon-192.png','./icon-512.png'];
 
 self.addEventListener('install',e=>{
