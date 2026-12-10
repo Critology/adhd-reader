@@ -14,13 +14,17 @@
 - `index.html` — актуальное приложение: копия demo-concepts.html + персистентность + PWA-обвязка +
   iOS-тюнинг. Все правки продукта здесь.
 - `demo-concepts.html` — нетронутый бекап прежней демо-версии (не редактировать).
-- `sw.js` — service worker: cache-first шелл + кеш шрифтов, версия `adhd-reader-v2` (v2 — после iOS-фиксов;
+- `sw.js` — service worker: cache-first шелл + кеш шрифтов, версия `adhd-reader-v3` (v3 — масштаб текста;
   версию бампить при каждом деплое, иначе iPhone оставит старый кеш), очистка старых кешей.
 - `manifest.webmanifest` — имя «Чтец для СДВГ — демо», short_name «Чтец СДВГ», display standalone,
   портрет, start_url './index.html', фон/тема #fdf9f4, иконки 192+512.
 - `icon-192.png`, `icon-512.png` — иконки (тёмный фон + глиф книги); генератор `make_icons.py` (pillow в .pylibs).
 - `harness.js` — тест-инъекция (ASCII, breadcrumb-маркеры, самовосстановление фаз).
 - `ptest.html` = index.html + harness.js; собирать побайтово через python (см. §5).
+- `tscale-test.js` — тест-инъекция масштаба текста (ASCII, фазы через sessionStorage `tsph`: 1 → reload → 2;
+  токены в title, токены фазы 1 переносятся в финальный title через `ts1`; старт фазы 1 сбрасывает и хранилище,
+  и in-memory состояние — textScale=1, frags/notes очищены). `tscale-test.html` = index.html + tscale-test.js,
+  в .gitignore, собирать побайтово тем же python.
 - `swtest.html` — проверка состояния SW/кешей (title `SW r… k… n… m… c… mf… ic…`).
 - `lines.json` — 72 предложения. В рантайме массив LINES зашит инлайном в HTML; демо файл не грузит.
 - `pages.json` — границы страниц: [{page:115,lines:56},{page:116,lines:16}], SPLIT=56.
@@ -33,7 +37,8 @@
 ## 3. Архитектура демо (demo-concepts.html)
 - Данные: `PAGES=[{p:115,from:0,to:56},{p:116,from:56,to:72}]`; `LINES` инлайн (72 шт.).
 - Состояние: `modes={bionic,mask,pencil}`, `tool` ('none'|'pencil'|'eraser') через `setTool(t)`,
-  `winLines` 1–6, `activeLine`, `notes[]`, `frags[]`, `curPage`, `autoOn/autoSpeed`.
+  `winLines` 1–6, `textScale` 0.8–1.6 (CSS-переменная `--ts` на documentElement; `.line` —
+  `font-size:calc(16.5px * var(--ts,1))`), `activeLine`, `notes[]`, `frags[]`, `curPage`, `autoOn/autoSpeed`.
 - Холст `#pad` — absolute внутри `#book` (скролл-контейнер); `fitCanvas` задаёт явные width/height
   по содержимому (НЕ inset:0). Координаты штрихов — в content-координатах; hit-тест добавляет `book.scrollTop`.
 - Рисование: двойное нажатие по тексту переключает карандаш. ВАЖНО: iOS Safari НЕ отдаёт `dblclick`
@@ -52,22 +57,29 @@
   ограничивает края страницы. `center=true` → scrollIntoView block:'center' (только автопрокрутка);
   ручные кнопки — block:'nearest' (окно НЕ улетает в центр экрана — фикс жалобы с iPhone).
   Автопрокрутка тоже шагает на `winLines` и стопорится у конца страницы (`autoTick`, `startAuto`).
+- Масштаб текста: ползунок `#textScale` (0.8–1.6, шаг 0.05) + бейдж `#tsVal`. `applyScale()` ставит `--ts`.
+  `oninput`: один раз снимает `tsSnap={rects:contentRects(),scale:textScale}` и показывает живой предпросмотр
+  (applyScale+renderLines+fitCanvas). `onchange`: `remapFrom(tsSnap.rects, tsSnap.scale)` переносит штрихи и
+  точки заметок между старыми/новыми габаритами их строк (текст перезаворачивается — простое умножение координат
+  недопустимо; для фрагментов других страниц — приближённо `p[1]*=k`), кламп t∈[-0.25,1.25], затем
+  renderMarkers+redrawPage+saveStore. STORE_VERSION остаётся 1: в старых хранилищах нет textScale → дефолт 1.
 - UI: рамка iPhone 13 (390×844); ≤480px — full-bleed (рамка/нотч/боковые кнопки скрыты).
   Шестерён `.gear` (правый нижний угол) открывает bottom-sheet `.sheet/.panel`: Режимы чтения,
-  ползунок bionic, ползунок `#winLines`, автопрокрутка+скорость, база `#fragLib`.
+  ползунок bionic, ползунок `#winLines`, ползунок масштаба `#textScale` + бейдж `#tsVal`, автопрокрутка+скорость,
+  база `#fragLib`.
   Плавающий `.ctlbar` (sticky внутри книги): ‹ › страницы, ↑ ↓ строки, бейдж `#lineBadge`.
   Карандаш — только двойное нажатие; кнопка-ластик рядом с шестерёнкой (`toolbtn`).
 - Шрифты: Manrope (UI) + Lora (книга), с офлайн-фолбэком (sw.js кеширует fonts.googleapis/fonts.gstatic).
 
 ### Персистентность (шаг 1)
 - Ключ `adhd-reader:v1` (`STORE_KEY`, `STORE_VERSION=1`); `saveStore()` пишет
-  `{v,frags,notes,settings:{bionic,mask,bionicFrac,winLines,autoOn,autoSpeed},page,line}` в try/catch.
+  `{v,frags,notes,settings:{bionic,mask,bionicFrac,winLines,autoOn,autoSpeed,textScale},page,line}` в try/catch.
 - `loadStore()` возвращает null при отсутствии/ошибке парсинга/несовпадении версии (ключ удаляется).
 - Хуки saveStore: eraseAt, конец штриха, сохранение/удаление заметки, чипы, слайдеры (oninput),
   startAuto/stopAuto, конец showPage, конец setActive.
 - IIFE `restore()` при загрузке: null → renderLib+showPage(0); иначе frags/notes, настройки с клампами
-  (bionicFrac 0.3–0.6, winLines 1–6, autoSpeed 0.5–3), страница/строка; автопрокрутка включается после
-  showPage (`wantAuto`), если сохранена.
+  (bionicFrac 0.3–0.6, winLines 1–6, autoSpeed 0.5–3, textScale 0.8–1.6 + applyScale до showPage),
+  страница/строка; автопрокрутка включается после showPage (`wantAuto`), если сохранена.
 - Кнопка «Сбросить все данные» (секция ДАННЫЕ в sheet): confirm → removeItem → дефолты → stopAuto →
   синхронизация UI → showPage(0) → toast. Все обращения к localStorage в try/catch — в приватном режиме
   и при квоте приложение не падает.
@@ -88,6 +100,11 @@
 - Тап-таргеты ≥44px (ctlbar, gear, sheethead, кнопки notecard/mark, range); `button:active` scale+brightness.
 
 ## 4. Состояние на момент последней сессии
+- Масштаб текста (задеплоен, SW v3): ползунок 80–160% с живым предпросмотром; штрихи и точки заметок
+  переносятся под новый размер через `remapFrom`; масштаб сохраняется в хранилище и восстанавливается
+  при загрузке (кламп 0.8–1.6); сброс данных возвращает 100%. Тест tscale-test.html (живой прогон):
+  `T1 f0=165 f1=198 pct=1 ts=1 fr=1 rm=1 y0=861 y1=1033` (штрих на первой строке: 16.5px → 19.8px при 120%,
+  y штриха перенесён 86.1 → 103.3) и после reload `T2 f=198 ts=1 sv=1 fr=1 pct=1 done` (персистентность).
 - iOS-фиксы (коммит `620bea2`, задеплоен на Pages): (1) двойное нажатие — ручной pointer-детект вместо
   dblclick + `touch-action:manipulation`; (2) кнопки ↑↓ строки больше не центрируют окно
   (`setActive(i,scroll,center)`, manual → 'nearest'). Харнесс: `M19/19 … D11 D21 D31 S1c1…o208…` —
@@ -148,4 +165,6 @@
    НЕ улетает в центр). Если старая версия ещё в кеше — закрыть вкладку Safari и открыть заново
    (SW v2 подхватится при следующем визите; при необходимости — очистить: Settings → Safari →
    Advanced → Website Data → удалить site data для этого сайта).
-6. Сброс: шестерёнка → «Сбросить все данные» → подтверждение → всё чистое, дефолты.
+6. Масштаб: настройки → «Масштаб текста» → ползунок: текст растёт/уменьшается, обводки и точки заметок
+   остаются на своих строках; перезапуск — масштаб сохраняется.
+7. Сброс: шестерёнка → «Сбросить все данные» → подтверждение → всё чистое, дефолты (масштаб 100%).

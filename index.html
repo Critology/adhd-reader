@@ -39,7 +39,7 @@
   #pad{position:absolute;top:0;left:0;pointer-events:none;touch-action:none;cursor:crosshair;z-index:1;
     -webkit-touch-callout:none;-webkit-user-select:none}
   .line{padding:8px 10px;border-radius:10px;border:1px solid transparent;transition:.2s;
-    font-family:var(--bookf);font-size:16.5px;line-height:1.62;color:var(--ink);
+    font-family:var(--bookf);font-size:calc(16.5px * var(--ts,1));line-height:1.62;color:var(--ink);
     -webkit-touch-callout:none;-webkit-user-select:none}
   #book.mask .line{color:var(--muted)}
   #book.mask .line.active{color:var(--ink)}
@@ -171,6 +171,11 @@
           <button class="chip" data-m="mask" id="maskRow"><span class="dot"></span>Маскировка строки<span class="badge" id="maskState" style="margin-left:auto;padding:3px 10px">выкл</span></button>
           <span class="hint">Карандаш: двойное нажатие по тексту. Ластик: стирает только то, к чему прикоснулся. Аннотация: удерживай 3 секунды — появится точка.</span>
         </div>
+        <h3>Масштаб текста</h3>
+        <div class="row">
+          <input type="range" id="textScale" min="0.8" max="1.6" step="0.05" value="1">
+          <span class="badge" id="tsVal">масштаб: 100%</span>
+        </div>
         <h3>Bionic · доля жирных букв</h3>
         <div class="row">
           <input type="range" id="bionicFrac" min="0.3" max="0.6" step="0.05" value="0.45">
@@ -286,6 +291,7 @@ let bionicFrac=0.45;
 let autoOn=false, autoTimer=null, autoSpeed=1, activeLine=0, curPage=0;
 let tool='none';           // none | pencil | eraser
 let winLines=1;            // размер окна строк для bionic
+let textScale=1;           // масштаб текста книги (0.8–1.6)
 const frags=[]; let fragId=0;
 const notes=[]; let noteId=0;
 
@@ -295,7 +301,7 @@ function saveStore(){
   try{
     localStorage.setItem(STORE_KEY, JSON.stringify({
       v:STORE_VERSION, frags, notes,
-      settings:{bionic:modes.bionic,mask:modes.mask,bionicFrac,winLines,autoOn,autoSpeed},
+      settings:{bionic:modes.bionic,mask:modes.mask,bionicFrac,winLines,autoOn,autoSpeed,textScale},
       page:curPage, line:activeLine
     }));
   }catch(e){ /* приватный режим или кончилась квота — приложение продолжает работать */ }
@@ -330,12 +336,14 @@ document.getElementById('btnReset').onclick=()=>{
   try{ localStorage.removeItem(STORE_KEY); }catch(e){}
   frags.length=0; fragId=0; notes.length=0; noteId=0;
   modes.bionic=false; modes.mask=false;
-  bionicFrac=0.45; winLines=1; autoSpeed=1;
+  bionicFrac=0.45; winLines=1; autoSpeed=1; textScale=1; applyScale();
   stopAuto();
   document.getElementById('bionicFrac').value=0.45;
   document.getElementById('fracVal').textContent='доля: 45%';
   document.getElementById('winLines').value=1;
   document.getElementById('winVal').textContent='окно: 1 строка';
+  document.getElementById('textScale').value=1;
+  document.getElementById('tsVal').textContent='масштаб: 100%';
   document.getElementById('autoSpeed').value=1;
   document.getElementById('speedVal').textContent='скорость: 1×';
   document.querySelectorAll('.chip').forEach(c=>c.classList.remove('active'));
@@ -461,6 +469,69 @@ document.getElementById('winLines').oninput=function(){
   winLines=parseInt(this.value,10);
   document.getElementById('winVal').textContent='окно: '+winLines+' '+pluralLines(winLines);
   setActive(activeLine,true);
+  saveStore();
+};
+
+// ---- масштаб текста: ползунок + перенос рисунков и точек под новый размер ----
+function applyScale(){ document.documentElement.style.setProperty('--ts',String(textScale)); }
+// геометрия строк в координатах контента (не зависит от scrollTop)
+function contentRects(){
+  const br=book.getBoundingClientRect(), st=book.scrollTop, m={};
+  book.querySelectorAll('.line').forEach(el=>{
+    const r=el.getBoundingClientRect();
+    m[el.dataset.i]={top:r.top-br.top+st, bot:r.bottom-br.top+st};
+  });
+  return m;
+}
+// штрихи и точки переносим пропорционально между старыми и новыми габаритами их строк:
+// текст перезаворачивается, поэтому просто умножить координаты на коэффициент нельзя
+function remapFrom(oldG, oldScale){
+  const newG=contentRects();
+  const k=textScale/oldScale;
+  frags.forEach(f=>{
+    const ls=f.lines||[]; if(!ls.length) return;
+    const o=oldG[ls[0]], o2=oldG[ls[ls.length-1]], n=newG[ls[0]], n2=newG[ls[ls.length-1]];
+    if(o&&o2&&n&&n2){
+      const oh=o2.top-o.top, nh=n2.top-n.top;
+      if(oh>0){
+        f.strokes.forEach(s=>s.forEach(p=>{
+          let t=(p[1]-o.top)/oh;
+          t=Math.max(-0.25,Math.min(1.25,t));
+          p[1]=n.top+t*nh;
+        }));
+        return;
+      }
+    }
+    // фрагмент с другой страницы: приближённо пропорционально (страница ещё не отрисована)
+    f.strokes.forEach(s=>s.forEach(p=>{ p[1]*=k; }));
+  });
+  notes.forEach(nt=>{
+    let li=null;
+    for(const key in oldG){ const r=oldG[key]; if(nt.y>=r.top&&nt.y<=r.bot){ li=key; break; } }
+    if(li!=null){
+      const o=oldG[li], nw=newG[li], oh=o.bot-o.top;
+      if(oh>0){
+        let t=(nt.y-o.top)/oh;
+        t=Math.max(-0.25,Math.min(1.25,t));
+        nt.y=nw.top+t*(nw.bot-nw.top);
+        return;
+      }
+    }
+    nt.y*=k;
+  });
+}
+const tsEl=document.getElementById('textScale');
+let tsSnap=null; // снимок геометрии и масштаба до первого изменения ползунка
+tsEl.oninput=function(){
+  if(!tsSnap) tsSnap={rects:contentRects(), scale:textScale};
+  textScale=parseFloat(this.value);
+  document.getElementById('tsVal').textContent='масштаб: '+Math.round(textScale*100)+'%';
+  applyScale();
+  renderLines();
+  fitCanvas();
+};
+tsEl.onchange=function(){
+  if(tsSnap){ remapFrom(tsSnap.rects, tsSnap.scale); tsSnap=null; renderMarkers(); redrawPage(); }
   saveStore();
 };
 
@@ -747,7 +818,7 @@ document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>{
   if(m==='bionic'&&modes.bionic) toast('Bionic: первые буквы слов жирные; окно строк — сколько строк горит.');
 }));
 
-setTool('none');
+setTool('none'); applyScale();
 // ---- восстановление сохранённого состояния ----
 (function restore(){
   const d=loadStore();
@@ -761,12 +832,16 @@ setTool('none');
     modes.bionic=!!s.bionic; modes.mask=!!s.mask;
     if(typeof s.bionicFrac==='number') bionicFrac=Math.min(0.6,Math.max(0.3,s.bionicFrac));
     if(typeof s.winLines==='number') winLines=Math.min(6,Math.max(1,Math.round(s.winLines)));
+    if(typeof s.textScale==='number') textScale=Math.min(1.6,Math.max(0.8,s.textScale));
     if(typeof s.autoSpeed==='number') autoSpeed=Math.min(3,Math.max(0.5,s.autoSpeed));
     const wantAuto=(typeof s.autoOn==='boolean')&&s.autoOn; // showPage внутри вызывает stopAuto — запоминаем желаемое состояние
     document.getElementById('bionicFrac').value=bionicFrac;
     document.getElementById('fracVal').textContent='доля: '+Math.round(bionicFrac*100)+'%';
     document.getElementById('winLines').value=winLines;
     document.getElementById('winVal').textContent='окно: '+winLines+' '+pluralLines(winLines);
+    document.getElementById('textScale').value=textScale;
+    document.getElementById('tsVal').textContent='масштаб: '+Math.round(textScale*100)+'%';
+    applyScale();
     document.getElementById('autoSpeed').value=autoSpeed;
     document.getElementById('speedVal').textContent='скорость: '+autoSpeed+'×';
     document.querySelectorAll('.chip').forEach(c=>c.classList.toggle('active',modes[c.dataset.m]));
