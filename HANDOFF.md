@@ -129,6 +129,9 @@
 2. Харнесс: `ptest.html` = index.html + harness.js, собирать ПОБАЙТОВО:
    `python -c "open('ptest.html','wb').write(open('index.html','rb').read()+open('harness.js','rb').read())"`.
    pwsh Get-Content/Set-Content ИСПОРТЯТ кириллицу (двойное перекодирование) — не использовать.
+   ВАЖНО: инъекция (harness.js, tscale-test.js) обязана начинаться с тега `<script>` и заканчиваться
+   `</script>`: голый текст после `</html>` становится текстовым узлом и НЕ выполняется (тишина, title
+   не меняется — первый признак этой проблемы).
 3. harness.js: фазы через sessionStorage `ph` (1 → reload → 2), breadcrumb-маркеры: видимый div #hb +
    document.title на каждом шаге; window.onerror ловит падения; устаревший ph='3' самосбрасывается на '1'.
    Токены компактные (заголовок вьюпорта обрезается ~100 символами). В инъекте — только ASCII.
